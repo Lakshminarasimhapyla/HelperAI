@@ -1,6 +1,4 @@
-import { createMockResponse } from "./mockAi.js";
-import { createOllamaResponse } from "./ollama.js";
-import { createGroqResponse } from "./groq.js";
+import { createFastApiResponse } from "./fastApi.js";
 
 export const AI_PROVIDER_KEY = "nova-ai-provider";
 export const OLLAMA_MODEL_KEY = "nova-ollama-model";
@@ -28,14 +26,5 @@ export function saveAiSettings(settings) {
 
 export async function createAiResponse(prompt, regenerated = false, onToken) {
   const settings = getAiSettings();
-
-  if (settings.provider === "ollama") {
-    return createOllamaResponse(prompt, settings, regenerated, onToken);
-  }
-
-  if (settings.provider === "groq") {
-    return createGroqResponse(prompt, regenerated);
-  }
-
-  return createMockResponse(prompt, regenerated);
+  return createFastApiResponse(prompt, settings, regenerated, onToken);
 }

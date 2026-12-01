@@ -13,8 +13,11 @@ import LoadingSkeleton from "./components/LoadingSkeleton.jsx";
 import ErrorBanner from "./components/ErrorBanner.jsx";
 import { useChat } from "./context/ChatContext.jsx";
 import { useAutoScroll } from "./hooks/useAutoScroll.js";
+import { useAuth } from "./context/AuthContext.jsx";
+import { ChatProvider } from "./context/ChatContext.jsx";
+import AuthScreen from "./components/AuthScreen.jsx";
 
-export default function App() {
+function AuthenticatedApp() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -79,5 +82,27 @@ export default function App() {
       <SettingsModal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <Toast toast={toast} />
     </div>
+  );
+}
+
+export default function App() {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-slate-950 text-white">
+        <p className="text-sm text-slate-400">Checking secure session...</p>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen />;
+  }
+
+  return (
+    <ChatProvider>
+      <AuthenticatedApp />
+    </ChatProvider>
   );
 }

@@ -85,15 +85,6 @@ export default function SettingsModal({ isOpen, onClose }) {
                     placeholder="llama3.2"
                   />
                 </label>
-                <label className="mt-3 block text-sm">
-                  <span className="text-slate-600 dark:text-slate-300">Ollama URL</span>
-                  <input
-                    className="mt-1 w-full rounded-lg border border-slate-200/70 bg-white/80 px-3 py-2 text-sm text-slate-900 dark:border-white/10 dark:bg-slate-950/50 dark:text-white"
-                    value={settings.ollamaBaseUrl}
-                    onChange={(event) => updateSetting("ollamaBaseUrl", event.target.value)}
-                    placeholder="http://localhost:11434"
-                  />
-                </label>
                 <button className="gradient-button mt-3 w-full" type="button" onClick={handleSave}>
                   Save AI settings
                 </button>
@@ -103,8 +94,8 @@ export default function SettingsModal({ isOpen, onClose }) {
                   Toggle
                 </button>
               </SettingRow>
-              <SettingRow icon={KeyRound} title="API keys" text="Groq uses the GROQ_API_KEY environment variable on Vercel. Never place it in React code." />
-              <SettingRow icon={Database} title="Memory" text="Local-only mock state today, provider memory later." />
+              <SettingRow icon={KeyRound} title="API keys" text="Groq uses GROQ_API_KEY on the FastAPI server. It is never placed in React code." />
+              <SettingRow icon={Database} title="Memory" text="Chats and messages are persisted in MongoDB through FastAPI." />
               <SettingRow icon={Bell} title="Notifications" text="Badges and toast feedback are enabled." />
             </div>
           </motion.section>

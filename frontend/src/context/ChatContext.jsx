@@ -1,7 +1,13 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { seedChats, suggestions } from "../data/seedData.js";
 import { createAiResponse } from "../services/aiProvider.js";
 import { exportChatAsMarkdown } from "../utils/exportChat.js";
+import {
+  createChat as createStoredChat,
+  deleteChat as deleteStoredChat,
+  listChats,
+  updateChat
+} from "../services/chatApi.js";
 
 const ChatContext = createContext(null);
 
@@ -32,11 +38,40 @@ export function ChatProvider({ children }) {
   const [chats, setChats] = useState(seedChats);
   const [activeChatId, setActiveChatId] = useState(seedChats[0]?.id);
   const [isTyping, setIsTyping] = useState(false);
-  const [isLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [error, setError] = useState(null);
 
   const activeChat = chats.find((chat) => chat.id === activeChatId) ?? chats[0];
+
+  useEffect(() => {
+    let mounted = true;
+
+    listChats()
+      .then((storedChats) => {
+        if (!mounted) {
+          return;
+        }
+        if (storedChats.length) {
+          setChats(storedChats);
+          setActiveChatId(storedChats[0].id);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setError("MongoDB is unavailable. Showing local seed chats.");
+        }
+      })
+      .finally(() => {
+        if (mounted) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const showToast = useCallback((message, type = "success") => {
     setToast({ id: Date.now(), message, type });
@@ -118,12 +153,18 @@ export function ChatProvider({ children }) {
     }
 
     setError(null);
+    const userMessage = createMessage("user", trimmed);
+    const title = activeChat?.messages.length === 0 ? trimmed.slice(0, 42) : activeChat?.title;
     updateActiveChat((chat) => ({
       ...chat,
       title: chat.messages.length === 0 ? trimmed.slice(0, 42) : chat.title,
-      messages: [...chat.messages, createMessage("user", trimmed)],
+      messages: [...chat.messages, userMessage],
       updatedAt: new Date().toISOString()
     }));
+    updateChat(activeChatId, {
+      title,
+      messages: [...(activeChat?.messages ?? []), userMessage]
+    }).catch(() => {});
 
     setIsTyping(true);
 
@@ -145,24 +186,38 @@ export function ChatProvider({ children }) {
       } else {
         streamAssistantMessage(response);
       }
+      const assistantMessage = createMessage("assistant", response || streamedText);
+      updateChat(activeChatId, {
+        title,
+        messages: [...(activeChat?.messages ?? []), userMessage, assistantMessage]
+      }).catch(() => {});
     } catch (err) {
       setIsTyping(false);
       setError(err.message || "The assistant could not answer. Please try again.");
       showToast("Something went wrong", "error");
     }
-  }, [createStreamingAssistant, isTyping, showToast, streamAssistantMessage, updateActiveChat]);
+  }, [activeChat, activeChatId, createStreamingAssistant, isTyping, showToast, streamAssistantMessage, updateActiveChat]);
 
-  const startNewChat = useCallback(() => {
-    const newChat = createChat("New conversation");
-    setChats((currentChats) => [newChat, ...currentChats]);
-    setActiveChatId(newChat.id);
-    showToast("New chat created");
+  const startNewChat = useCallback(async () => {
+    try {
+      const newChat = await createStoredChat("New conversation");
+      setChats((currentChats) => [newChat, ...currentChats]);
+      setActiveChatId(newChat.id);
+      showToast("New chat created");
+    } catch (err) {
+      const newChat = createChat("New conversation");
+      setChats((currentChats) => [newChat, ...currentChats]);
+      setActiveChatId(newChat.id);
+      setError(err.message);
+      showToast("Created locally; MongoDB is unavailable", "error");
+    }
   }, [showToast]);
 
   const clearActiveChat = useCallback(() => {
     updateActiveChat((chat) => ({ ...chat, messages: [], title: "New conversation" }));
+    updateChat(activeChatId, { messages: [], title: "New conversation" }).catch(() => {});
     showToast("Chat cleared");
-  }, [showToast, updateActiveChat]);
+  }, [activeChatId, showToast, updateActiveChat]);
 
   const deleteChat = useCallback((chatId) => {
     setChats((currentChats) => {
@@ -172,6 +227,7 @@ export function ChatProvider({ children }) {
       }
       return nextChats.length ? nextChats : [createChat("New conversation")];
     });
+    deleteStoredChat(chatId).catch(() => {});
     showToast("Chat deleted");
   }, [activeChatId, showToast]);
 
@@ -197,12 +253,14 @@ export function ChatProvider({ children }) {
       return;
     }
 
+    const baseMessages = (activeChat?.messages ?? []).filter((message, index, messages) => {
+      const isLastAssistant = message.role === "assistant" && index === messages.length - 1;
+      return !isLastAssistant;
+    });
+
     updateActiveChat((chat) => ({
       ...chat,
-      messages: chat.messages.filter((message, index, messages) => {
-        const isLastAssistant = message.role === "assistant" && index === messages.length - 1;
-        return !isLastAssistant;
-      })
+      messages: baseMessages
     }));
 
     setIsTyping(true);
@@ -225,12 +283,17 @@ export function ChatProvider({ children }) {
       } else {
         streamAssistantMessage(response);
       }
+      const assistantMessage = createMessage("assistant", response || streamedText);
+      updateChat(activeChatId, {
+        title: activeChat.title,
+        messages: [...baseMessages, assistantMessage]
+      }).catch(() => {});
     } catch (err) {
       setIsTyping(false);
       setError(err.message || "The assistant could not regenerate. Please try again.");
       showToast("Something went wrong", "error");
     }
-  }, [activeChat, createStreamingAssistant, isTyping, showToast, streamAssistantMessage, updateActiveChat]);
+  }, [activeChat, activeChatId, createStreamingAssistant, isTyping, showToast, streamAssistantMessage, updateActiveChat]);
 
   const value = useMemo(() => ({
     activeChat,
