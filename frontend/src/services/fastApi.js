@@ -51,16 +51,18 @@ export async function readSseResponse(response, onToken) {
   return fullText.trim();
 }
 
-export async function createFastApiResponse(prompt, settings, regenerated = false, onToken) {
+export async function createFastApiResponse(prompt, settings, regenerated = false, onToken, history = [], signal) {
   const response = await fetch("/api/chat", {
     method: "POST",
     credentials: "include",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       message: prompt,
       provider: settings.provider,
       model: settings.provider === "ollama" ? settings.ollamaModel : undefined,
-      regenerated
+      regenerated,
+      history
     })
   });
 

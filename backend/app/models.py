@@ -37,6 +37,7 @@ class ChatRequest(BaseModel):
     provider: Literal["ollama", "groq", "mock"] = "ollama"
     model: str | None = None
     regenerated: bool = False
+    history: list[Message] = Field(default_factory=list)
 
 
 class UserCreate(BaseModel):

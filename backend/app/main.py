@@ -1,4 +1,6 @@
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -11,18 +13,9 @@ from .routers.auth import router as auth_router
 
 settings = get_settings()
 
-app = FastAPI(title="HelperAI API", version="2.0.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
-
-@app.on_event("startup")
-async def startup() -> None:
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     if not settings.jwt_secret_key:
         raise RuntimeError("JWT_SECRET_KEY is not configured")
     await connect_database()
@@ -30,11 +23,20 @@ async def startup() -> None:
     await database.users.create_index("email", unique=True)
     await database.chats.create_index("userId")
     await database.chats.create_index([("userId", 1), ("updatedAt", -1)])
+    try:
+        yield
+    finally:
+        await close_database()
 
 
-@app.on_event("shutdown")
-async def shutdown() -> None:
-    await close_database()
+app = FastAPI(title="HelperAI API", version="2.0.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.exception_handler(Exception)

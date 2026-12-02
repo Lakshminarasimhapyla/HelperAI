@@ -14,6 +14,8 @@ export function useAutoScroll(dependencies) {
       top: element.scrollHeight,
       behavior: "smooth"
     });
+  // The hook receives the dynamic values that should trigger scrolling.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, dependencies);
 
   return ref;

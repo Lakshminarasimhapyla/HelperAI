@@ -24,7 +24,7 @@ export function saveAiSettings(settings) {
   localStorage.setItem(OLLAMA_BASE_URL_KEY, settings.ollamaBaseUrl.trim().replace(/\/$/, ""));
 }
 
-export async function createAiResponse(prompt, regenerated = false, onToken) {
+export async function createAiResponse(prompt, regenerated = false, onToken, history = [], signal) {
   const settings = getAiSettings();
-  return createFastApiResponse(prompt, settings, regenerated, onToken);
+  return createFastApiResponse(prompt, settings, regenerated, onToken, history, signal);
 }

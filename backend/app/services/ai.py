@@ -18,6 +18,27 @@ def sse(data: dict) -> str:
     return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+def provider_messages(request: ChatRequest) -> list[dict]:
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        *[
+            {"role": message.role, "content": message.content}
+            for message in request.history[-20:]
+            if message.role in {"user", "assistant", "system"}
+            and message.content.strip()
+            and not message.isStreaming
+        ],
+    ]
+
+    prompt = (
+        f"Regenerate and improve this answer: {request.message}"
+        if request.regenerated
+        else request.message
+    )
+    messages.append({"role": "user", "content": prompt})
+    return messages
+
+
 async def stream_ollama(request: ChatRequest) -> AsyncIterator[str]:
     settings = get_settings()
     base_url = settings.ollama_url.rstrip("/")
@@ -32,12 +53,6 @@ async def stream_ollama(request: ChatRequest) -> AsyncIterator[str]:
         raise RuntimeError("The Ollama host is not allowlisted")
 
     model = request.model or settings.ollama_model
-    prompt = (
-        f"Regenerate and improve this answer: {request.message}"
-        if request.regenerated
-        else request.message
-    )
-
     async with httpx.AsyncClient(timeout=httpx.Timeout(120.0)) as client:
         async with client.stream(
             "POST",
@@ -45,10 +60,7 @@ async def stream_ollama(request: ChatRequest) -> AsyncIterator[str]:
             json={
                 "model": model,
                 "stream": True,
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": prompt},
-                ],
+                "messages": provider_messages(request),
             },
         ) as response:
             if response.status_code >= 400:
@@ -72,12 +84,6 @@ async def stream_groq(request: ChatRequest) -> AsyncIterator[str]:
         raise RuntimeError("Missing GROQ_API_KEY environment variable.")
 
     model = request.model or settings.groq_model
-    prompt = (
-        f"Regenerate and improve this answer: {request.message}"
-        if request.regenerated
-        else request.message
-    )
-
     async with httpx.AsyncClient(timeout=httpx.Timeout(120.0)) as client:
         async with client.stream(
             "POST",
@@ -85,10 +91,7 @@ async def stream_groq(request: ChatRequest) -> AsyncIterator[str]:
             headers={"Authorization": f"Bearer {settings.groq_api_key}"},
             json={
                 "model": model,
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": prompt},
-                ],
+                "messages": provider_messages(request),
                 "temperature": 0.7,
                 "stream": True,
             },

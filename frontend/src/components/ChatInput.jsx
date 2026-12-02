@@ -8,7 +8,7 @@ const MAX_CHARS = 4000;
 export default function ChatInput() {
   const [value, setValue] = useState("");
   const textareaRef = useRef(null);
-  const { isTyping, sendMessage, showToast } = useChat();
+  const { isTyping, sendMessage, stopGeneration, showToast } = useChat();
   const count = value.length;
 
   function resizeTextarea() {
@@ -77,10 +77,16 @@ export default function ChatInput() {
           <button className="icon-button shrink-0" type="button" aria-label="Start voice input" onClick={() => showToast("Voice input UI is ready for integration")}>
             <Mic size={18} />
           </button>
-          <button className="gradient-button h-12 shrink-0 px-4" type="button" onClick={handleSubmit} disabled={!value.trim() || isTyping} aria-label="Send message">
-            <SendHorizontal size={18} />
-            <span className="hidden sm:inline">Send</span>
-          </button>
+          {isTyping ? (
+            <button className="h-12 shrink-0 rounded-xl border border-red-400/30 bg-red-500/10 px-4 text-sm font-semibold text-red-500" type="button" onClick={stopGeneration}>
+              Stop
+            </button>
+          ) : (
+            <button className="gradient-button h-12 shrink-0 px-4" type="button" onClick={handleSubmit} disabled={!value.trim()} aria-label="Send message">
+              <SendHorizontal size={18} />
+              <span className="hidden sm:inline">Send</span>
+            </button>
+          )}
         </div>
 
         <div className="mt-2 flex items-center justify-between px-1 text-xs text-slate-500 dark:text-slate-400">

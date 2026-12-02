@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { seedChats, suggestions } from "../data/seedData.js";
 import { createAiResponse } from "../services/aiProvider.js";
 import { exportChatAsMarkdown } from "../utils/exportChat.js";
@@ -10,6 +10,7 @@ import {
 } from "../services/chatApi.js";
 
 const ChatContext = createContext(null);
+const LOCAL_CHATS_KEY = "helperai-local-chats";
 
 function createId(prefix) {
   return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -41,6 +42,7 @@ export function ChatProvider({ children }) {
   const [isLoading, setIsLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [error, setError] = useState(null);
+  const abortControllerRef = useRef(null);
 
   const activeChat = chats.find((chat) => chat.id === activeChatId) ?? chats[0];
 
@@ -59,7 +61,16 @@ export function ChatProvider({ children }) {
       })
       .catch(() => {
         if (mounted) {
-          setError("MongoDB is unavailable. Showing local seed chats.");
+          try {
+            const storedChats = JSON.parse(localStorage.getItem(LOCAL_CHATS_KEY) || "null");
+            if (Array.isArray(storedChats) && storedChats.length) {
+              setChats(storedChats);
+              setActiveChatId(storedChats[0].id);
+            }
+          } catch {
+            // Keep seed chats if local storage is unavailable or malformed.
+          }
+          setError("MongoDB is unavailable. Changes are saved locally.");
         }
       })
       .finally(() => {
@@ -71,6 +82,20 @@ export function ChatProvider({ children }) {
     return () => {
       mounted = false;
     };
+  }, []);
+
+  useEffect(() => {
+    if (!isLoading) {
+      try {
+        localStorage.setItem(LOCAL_CHATS_KEY, JSON.stringify(chats));
+      } catch {
+        // The app remains usable when storage is unavailable.
+      }
+    }
+  }, [chats, isLoading]);
+
+  useEffect(() => () => {
+    abortControllerRef.current?.abort();
   }, []);
 
   const showToast = useCallback((message, type = "success") => {
@@ -167,10 +192,14 @@ export function ChatProvider({ children }) {
     }).catch(() => {});
 
     setIsTyping(true);
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
       let assistantStream = null;
       let streamedText = "";
+      const history = [...(activeChat?.messages ?? [])];
       const response = await createAiResponse(trimmed, false, (token, fullText) => {
         if (!assistantStream) {
           assistantStream = createStreamingAssistant();
@@ -178,7 +207,7 @@ export function ChatProvider({ children }) {
 
         streamedText = fullText || `${streamedText}${token}`;
         assistantStream.append(streamedText);
-      });
+      }, history, controller.signal);
 
       if (assistantStream) {
         assistantStream.finish(response || streamedText);
@@ -193,8 +222,15 @@ export function ChatProvider({ children }) {
       }).catch(() => {});
     } catch (err) {
       setIsTyping(false);
+      if (err.name === "AbortError") {
+        return;
+      }
       setError(err.message || "The assistant could not answer. Please try again.");
       showToast("Something went wrong", "error");
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
     }
   }, [activeChat, activeChatId, createStreamingAssistant, isTyping, showToast, streamAssistantMessage, updateActiveChat]);
 
@@ -264,10 +300,14 @@ export function ChatProvider({ children }) {
     }));
 
     setIsTyping(true);
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
       let assistantStream = null;
       let streamedText = "";
+      const history = baseMessages.filter((message) => message.role !== "assistant");
       const response = await createAiResponse(lastUserMessage.content, true, (token, fullText) => {
         if (!assistantStream) {
           assistantStream = createStreamingAssistant();
@@ -275,7 +315,7 @@ export function ChatProvider({ children }) {
 
         streamedText = fullText || `${streamedText}${token}`;
         assistantStream.append(streamedText);
-      });
+      }, history, controller.signal);
 
       if (assistantStream) {
         assistantStream.finish(response || streamedText);
@@ -290,10 +330,39 @@ export function ChatProvider({ children }) {
       }).catch(() => {});
     } catch (err) {
       setIsTyping(false);
+      if (err.name === "AbortError") {
+        return;
+      }
       setError(err.message || "The assistant could not regenerate. Please try again.");
       showToast("Something went wrong", "error");
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
     }
   }, [activeChat, activeChatId, createStreamingAssistant, isTyping, showToast, streamAssistantMessage, updateActiveChat]);
+
+  const stopGeneration = useCallback(() => {
+    if (!abortControllerRef.current) {
+      return;
+    }
+    abortControllerRef.current.abort();
+    setIsTyping(false);
+    updateActiveChat((chat) => ({
+      ...chat,
+      messages: chat.messages.map((message) =>
+        message.isStreaming ? { ...message, isStreaming: false } : message
+      )
+    }));
+    showToast("Generation stopped", "success");
+  }, [showToast, updateActiveChat]);
+
+  const selectChat = useCallback((chatId) => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsTyping(false);
+    setActiveChatId(chatId);
+  }, []);
 
   const value = useMemo(() => ({
     activeChat,
@@ -308,9 +377,10 @@ export function ChatProvider({ children }) {
     isTyping,
     regenerateLastResponse,
     sendMessage,
-    setActiveChatId,
+    setActiveChatId: selectChat,
     showToast,
     startNewChat,
+    stopGeneration,
     suggestions,
     toast
   }), [
@@ -328,6 +398,8 @@ export function ChatProvider({ children }) {
     sendMessage,
     showToast,
     startNewChat,
+    stopGeneration,
+    selectChat,
     toast
   ]);
 
