@@ -3,16 +3,24 @@ from fastapi.responses import StreamingResponse
 
 from ..config import get_settings
 from ..models import ChatRequest
-from ..auth import get_current_user
+from ..rate_limit import rate_limit_by_user
 from ..services.ai import stream_gemini
 
-router = APIRouter(prefix="/api", tags=["chat"])
+settings = get_settings()
+router = APIRouter(
+    prefix="/api",
+    tags=["chat"],
+    dependencies=[Depends(rate_limit_by_user(
+        "chat",
+        settings.chat_rate_limit_per_minute,
+        60,
+    ))],
+)
 
 
 @router.post("/chat")
 async def chat(
     request: ChatRequest,
-    _user: dict = Depends(get_current_user),
 ):
     try:
         if not get_settings().gemini_api_key:

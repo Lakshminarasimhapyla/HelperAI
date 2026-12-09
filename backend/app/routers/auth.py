@@ -13,12 +13,23 @@ from ..auth import (
     verify_password,
 )
 from ..database import get_database
+from ..config import get_settings
 from ..models import UserCreate, UserLogin
+from ..rate_limit import rate_limit_by_ip
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
+settings = get_settings()
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_by_ip(
+        "register",
+        settings.register_rate_limit,
+        settings.register_rate_window_seconds,
+    ))],
+)
 async def register(payload: UserCreate, response: Response):
     database = get_database()
     email = normalize_email(payload.email)
@@ -37,7 +48,14 @@ async def register(payload: UserCreate, response: Response):
     return {"id": user_id, "email": email}
 
 
-@router.post("/login")
+@router.post(
+    "/login",
+    dependencies=[Depends(rate_limit_by_ip(
+        "login",
+        settings.login_rate_limit,
+        settings.login_rate_window_seconds,
+    ))],
+)
 async def login(payload: UserLogin, response: Response):
     database = get_database()
     email = normalize_email(payload.email)

@@ -11,6 +11,9 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 class Settings(BaseSettings):
     mongodb_uri: str = "mongodb://localhost:27017"
     mongodb_database: str = "helperai"
+    mongodb_server_selection_timeout_ms: int = Field(default=5000, ge=1000, le=60000)
+    mongodb_connect_timeout_ms: int = Field(default=5000, ge=1000, le=60000)
+    mongodb_socket_timeout_ms: int = Field(default=15000, ge=1000, le=120000)
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
     tavily_api_key: str | None = None
@@ -24,6 +27,11 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expiration_minutes: int = 60 * 24
     auth_cookie_secure: bool = False
+    chat_rate_limit_per_minute: int = Field(default=12, ge=1, le=120)
+    login_rate_limit: int = Field(default=10, ge=1, le=100)
+    login_rate_window_seconds: int = Field(default=900, ge=60, le=86400)
+    register_rate_limit: int = Field(default=5, ge=1, le=100)
+    register_rate_window_seconds: int = Field(default=3600, ge=60, le=86400)
 
     model_config = SettingsConfigDict(
         env_file=(BACKEND_DIR / ".env", BACKEND_DIR / ".env.local"),

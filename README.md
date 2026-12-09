@@ -78,6 +78,26 @@ Do not add `TAVILY_API_KEY` to any `VITE_` variable. For Docker Compose, use
 the backend environment file as usual; set `WEB_SEARCH_ENABLED=true` there to
 enable searching. No Tavily key or search credential is sent to the browser.
 
+## API request limits and timeouts
+
+The API stores rate-limit counters in MongoDB so limits apply across API
+workers. Defaults allow 12 chat requests per user per minute, 10 sign-in
+attempts per client IP per 15 minutes, and 5 registrations per client IP per
+hour. Requests over a limit receive HTTP 429 and a `Retry-After` header. The
+existing global Tavily cap still limits searches to 5 per UTC day.
+
+MongoDB connection and socket timeouts default to 5 seconds for server
+selection, 5 seconds for connection establishment, and 15 seconds for socket
+operations. Gemini requests remain bounded by the existing 120-second timeout;
+Tavily requests use a 12-second timeout and a 4-second connection timeout.
+These limits can be changed with the `*_RATE_*` and
+`MONGODB_*_TIMEOUT_MS` settings in `backend/.env`.
+
+Sign-in and registration limits use the client address supplied by the ASGI
+server. In deployments behind a proxy, configure trusted proxy handling so the
+server supplies the real client address; do not trust arbitrary forwarded-IP
+headers.
+
 Start MongoDB and install frontend dependencies:
 
 ```powershell

@@ -12,7 +12,12 @@ mongo = MongoDatabase()
 
 async def connect_database() -> None:
     settings = get_settings()
-    mongo.client = AsyncIOMotorClient(settings.mongodb_uri)
+    mongo.client = AsyncIOMotorClient(
+        settings.mongodb_uri,
+        serverSelectionTimeoutMS=settings.mongodb_server_selection_timeout_ms,
+        connectTimeoutMS=settings.mongodb_connect_timeout_ms,
+        socketTimeoutMS=settings.mongodb_socket_timeout_ms,
+    )
     await mongo.client.admin.command("ping")
 
 

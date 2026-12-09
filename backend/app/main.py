@@ -23,6 +23,7 @@ async def lifespan(app: FastAPI):
     await database.users.create_index("email", unique=True)
     await database.chats.create_index("userId")
     await database.chats.create_index([("userId", 1), ("updatedAt", -1)])
+    await database.rate_limits.create_index("expiresAt", expireAfterSeconds=0)
     try:
         yield
     finally:
