@@ -1,25 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-import httpx
 
 from ..config import get_settings
 from ..models import ChatRequest
 from ..auth import get_current_user
-from ..services.ai import stream_groq, stream_mock, stream_ollama
+from ..services.ai import stream_gemini
 
 router = APIRouter(prefix="/api", tags=["chat"])
-
-
-@router.get("/models")
-async def models(_user: dict = Depends(get_current_user)):
-    settings = get_settings()
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            response = await client.get(f"{settings.ollama_url.rstrip('/')}/api/tags")
-            response.raise_for_status()
-            return response.json()
-    except httpx.HTTPError as error:
-        raise HTTPException(status_code=502, detail=f"Ollama is unavailable: {error}") from error
 
 
 @router.post("/chat")
@@ -28,12 +15,14 @@ async def chat(
     _user: dict = Depends(get_current_user),
 ):
     try:
-        if request.provider == "groq":
-            stream = stream_groq(request)
-        elif request.provider == "mock":
-            stream = stream_mock(request)
-        else:
-            stream = stream_ollama(request)
+        if not get_settings().gemini_api_key:
+            raise HTTPException(
+                status_code=503,
+                detail="Gemini is not configured on the server.",
+            )
+        stream = stream_gemini(request)
         return StreamingResponse(stream, media_type="text/event-stream")
+    except HTTPException:
+        raise
     except RuntimeError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error

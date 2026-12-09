@@ -9,6 +9,7 @@
     "dev:full": "concurrently \"npm run dev\" \"npm run dev:api\"",
     "build": "vite build",
     "preview": "vite preview",
+    "test": "node --test src/utils/webSources.test.js",
     "lint": "eslint ."
   },
   "dependencies": {

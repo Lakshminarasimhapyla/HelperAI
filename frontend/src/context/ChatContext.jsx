@@ -166,6 +166,17 @@ export function ChatProvider({ children }) {
           ),
           updatedAt: new Date().toISOString()
         }));
+      },
+      setSources(sources, retrievedAt) {
+        updateActiveChat((chat) => ({
+          ...chat,
+          messages: chat.messages.map((message) =>
+            message.id === assistantId
+              ? { ...message, webSearchUsed: true, sources, retrievedAt }
+              : message
+          ),
+          updatedAt: new Date().toISOString()
+        }));
       }
     };
   }, [updateActiveChat]);
@@ -199,15 +210,24 @@ export function ChatProvider({ children }) {
     try {
       let assistantStream = null;
       let streamedText = "";
+      let sources = [];
+      let retrievedAt = null;
       const history = [...(activeChat?.messages ?? [])];
       const response = await createAiResponse(trimmed, false, (token, fullText) => {
         if (!assistantStream) {
           assistantStream = createStreamingAssistant();
+          if (sources.length) {
+            assistantStream.setSources(sources, retrievedAt);
+          }
         }
 
         streamedText = fullText || `${streamedText}${token}`;
         assistantStream.append(streamedText);
-      }, history, controller.signal);
+      }, history, controller.signal, (searchSources, searchRetrievedAt) => {
+        sources = searchSources;
+        retrievedAt = searchRetrievedAt || null;
+        assistantStream?.setSources(sources, retrievedAt);
+      });
 
       if (assistantStream) {
         assistantStream.finish(response || streamedText);
@@ -215,7 +235,11 @@ export function ChatProvider({ children }) {
       } else {
         streamAssistantMessage(response);
       }
-      const assistantMessage = createMessage("assistant", response || streamedText);
+      const assistantMessage = createMessage(
+        "assistant",
+        response || streamedText,
+        sources.length ? { webSearchUsed: true, sources, retrievedAt } : {}
+      );
       updateChat(activeChatId, {
         title,
         messages: [...(activeChat?.messages ?? []), userMessage, assistantMessage]
@@ -272,6 +296,29 @@ export function ChatProvider({ children }) {
     showToast("Copied to clipboard");
   }, [showToast]);
 
+  const saveAnswerFeedback = useCallback(async (messageId, feedback) => {
+    if (!activeChat) {
+      return false;
+    }
+
+    const submittedAt = new Date().toISOString();
+    const messages = activeChat.messages.map((message) =>
+      message.id === messageId
+        ? { ...message, feedback: { ...feedback, submittedAt } }
+        : message
+    );
+    updateActiveChat((chat) => ({ ...chat, messages, updatedAt: submittedAt }));
+
+    try {
+      await updateChat(activeChatId, { title: activeChat.title, messages });
+      showToast("Feedback saved with this conversation");
+      return true;
+    } catch {
+      showToast("Feedback saved on this device", "error");
+      return true;
+    }
+  }, [activeChat, activeChatId, showToast, updateActiveChat]);
+
   const exportActiveChat = useCallback(() => {
     if (!activeChat) {
       return;
@@ -307,15 +354,24 @@ export function ChatProvider({ children }) {
     try {
       let assistantStream = null;
       let streamedText = "";
+      let sources = [];
+      let retrievedAt = null;
       const history = baseMessages.filter((message) => message.role !== "assistant");
       const response = await createAiResponse(lastUserMessage.content, true, (token, fullText) => {
         if (!assistantStream) {
           assistantStream = createStreamingAssistant();
+          if (sources.length) {
+            assistantStream.setSources(sources, retrievedAt);
+          }
         }
 
         streamedText = fullText || `${streamedText}${token}`;
         assistantStream.append(streamedText);
-      }, history, controller.signal);
+      }, history, controller.signal, (searchSources, searchRetrievedAt) => {
+        sources = searchSources;
+        retrievedAt = searchRetrievedAt || null;
+        assistantStream?.setSources(sources, retrievedAt);
+      });
 
       if (assistantStream) {
         assistantStream.finish(response || streamedText);
@@ -323,7 +379,11 @@ export function ChatProvider({ children }) {
       } else {
         streamAssistantMessage(response);
       }
-      const assistantMessage = createMessage("assistant", response || streamedText);
+      const assistantMessage = createMessage(
+        "assistant",
+        response || streamedText,
+        sources.length ? { webSearchUsed: true, sources, retrievedAt } : {}
+      );
       updateChat(activeChatId, {
         title: activeChat.title,
         messages: [...baseMessages, assistantMessage]
@@ -376,6 +436,7 @@ export function ChatProvider({ children }) {
     isLoading,
     isTyping,
     regenerateLastResponse,
+    saveAnswerFeedback,
     sendMessage,
     setActiveChatId: selectChat,
     showToast,
@@ -395,6 +456,7 @@ export function ChatProvider({ children }) {
     isLoading,
     isTyping,
     regenerateLastResponse,
+    saveAnswerFeedback,
     sendMessage,
     showToast,
     startNewChat,

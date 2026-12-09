@@ -1,4 +1,4 @@
-export async function readSseResponse(response, onToken) {
+export async function readSseResponse(response, onToken, onSources) {
   if (!response.ok) {
     const body = await response.text();
     throw new Error(body || `FastAPI request failed with status ${response.status}.`);
@@ -35,6 +35,12 @@ export async function readSseResponse(response, onToken) {
       }
 
       const payload = JSON.parse(line.slice(6));
+      if (payload.error) {
+        throw new Error(payload.error);
+      }
+      if (payload.webSearchUsed && Array.isArray(payload.sources)) {
+        onSources?.(payload.sources, payload.retrievedAt);
+      }
       const token = payload.token || "";
 
       if (token) {
@@ -51,7 +57,14 @@ export async function readSseResponse(response, onToken) {
   return fullText.trim();
 }
 
-export async function createFastApiResponse(prompt, settings, regenerated = false, onToken, history = [], signal) {
+export async function createFastApiResponse(
+  prompt,
+  regenerated = false,
+  onToken,
+  history = [],
+  signal,
+  onSources
+) {
   const response = await fetch("/api/chat", {
     method: "POST",
     credentials: "include",
@@ -59,12 +72,10 @@ export async function createFastApiResponse(prompt, settings, regenerated = fals
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       message: prompt,
-      provider: settings.provider,
-      model: settings.provider === "ollama" ? settings.ollamaModel : undefined,
       regenerated,
       history
     })
   });
 
-  return readSseResponse(response, onToken);
+  return readSseResponse(response, onToken, onSources);
 }

@@ -1,31 +1,9 @@
-import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bell, Database, KeyRound, ShieldCheck, X } from "lucide-react";
 import { useTheme } from "../context/ThemeContext.jsx";
-import { useChat } from "../context/ChatContext.jsx";
-import { getAiSettings, saveAiSettings } from "../services/aiProvider.js";
 
 export default function SettingsModal({ isOpen, onClose }) {
   const { theme, toggleTheme } = useTheme();
-  const { showToast } = useChat();
-  const [settings, setSettings] = useState(getAiSettings);
-
-  useEffect(() => {
-    if (isOpen) {
-      setSettings(getAiSettings());
-    }
-  }, [isOpen]);
-
-  function updateSetting(key, value) {
-    setSettings((current) => ({ ...current, [key]: value }));
-  }
-
-  function handleSave() {
-    saveAiSettings(settings);
-    showToast(`AI provider set to ${settings.provider}`);
-    onClose();
-  }
-
   return (
     <AnimatePresence>
       {isOpen ? (
@@ -43,7 +21,7 @@ export default function SettingsModal({ isOpen, onClose }) {
             <div className="flex items-center justify-between">
               <div>
                 <h2 id="settings-title" className="text-lg font-bold">Settings</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400">Provider-ready preferences for HelperAI.</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">HelperAI preferences.</p>
               </div>
               <button className="icon-button" type="button" onClick={onClose} aria-label="Close settings">
                 <X size={18} />
@@ -51,50 +29,13 @@ export default function SettingsModal({ isOpen, onClose }) {
             </div>
 
             <div className="mt-5 space-y-3">
-              <div className="rounded-xl border border-cyan-400/20 bg-cyan-400/10 p-3">
-                <p className="font-semibold text-cyan-700 dark:text-cyan-200">AI provider</p>
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  <button
-                    className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${settings.provider === "ollama" ? "bg-cyan-500 text-white" : "bg-white/70 text-slate-700 dark:bg-white/10 dark:text-slate-200"}`}
-                    type="button"
-                    onClick={() => updateSetting("provider", "ollama")}
-                  >
-                    Ollama
-                  </button>
-                  <button
-                    className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${settings.provider === "groq" ? "bg-cyan-500 text-white" : "bg-white/70 text-slate-700 dark:bg-white/10 dark:text-slate-200"}`}
-                    type="button"
-                    onClick={() => updateSetting("provider", "groq")}
-                  >
-                    Groq
-                  </button>
-                  <button
-                    className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${settings.provider === "mock" ? "bg-cyan-500 text-white" : "bg-white/70 text-slate-700 dark:bg-white/10 dark:text-slate-200"}`}
-                    type="button"
-                    onClick={() => updateSetting("provider", "mock")}
-                  >
-                    Mock
-                  </button>
-                </div>
-                <label className="mt-3 block text-sm">
-                  <span className="text-slate-600 dark:text-slate-300">Ollama model</span>
-                  <input
-                    className="mt-1 w-full rounded-lg border border-slate-200/70 bg-white/80 px-3 py-2 text-sm text-slate-900 dark:border-white/10 dark:bg-slate-950/50 dark:text-white"
-                    value={settings.ollamaModel}
-                    onChange={(event) => updateSetting("ollamaModel", event.target.value)}
-                    placeholder="llama3.2"
-                  />
-                </label>
-                <button className="gradient-button mt-3 w-full" type="button" onClick={handleSave}>
-                  Save AI settings
-                </button>
-              </div>
+              <SettingRow icon={ShieldCheck} title="AI provider" text="Gemini with Tavily search for current information." />
               <SettingRow icon={ShieldCheck} title="Theme" text={`Currently using ${theme} mode`}>
                 <button className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white dark:bg-white dark:text-slate-950" type="button" onClick={toggleTheme}>
                   Toggle
                 </button>
               </SettingRow>
-              <SettingRow icon={KeyRound} title="API keys" text="Groq uses GROQ_API_KEY on the FastAPI server. It is never placed in React code." />
+              <SettingRow icon={KeyRound} title="API keys" text="Gemini uses GEMINI_API_KEY on the FastAPI server. It is never placed in React code." />
               <SettingRow icon={Database} title="Memory" text="Chats and messages are persisted in MongoDB through FastAPI." />
               <SettingRow icon={Bell} title="Notifications" text="Badges and toast feedback are enabled." />
             </div>

@@ -19,7 +19,7 @@ export default function Header({ onMenuClick, onOpenSettings, onRegenerate }) {
             <h1 className="truncate text-base font-bold sm:text-lg">{activeChat?.title || "New conversation"}</h1>
             {isTyping ? <span className="rounded-full bg-emerald-500/15 px-2 py-1 text-xs font-medium text-emerald-500">typing</span> : null}
           </div>
-          <p className="truncate text-xs text-slate-500 dark:text-slate-400">Premium assistant UI ready for real AI providers</p>
+          <p className="truncate text-xs text-slate-500 dark:text-slate-400">Gemini assistant with web search</p>
         </div>
 
         <button className="icon-button hidden sm:inline-flex" type="button" onClick={onRegenerate} aria-label="Regenerate response">
